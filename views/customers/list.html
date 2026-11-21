@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-header">
+    <h1>{{ restaurant_name or "Velire Restaurant" }} — Customers</h1>
+</div>
+
+<div class="card" style="margin-bottom: 1.25rem;">
+    <h2>Add New Customer</h2>
+    <form method="POST" action="{{ url_for('customers.list_customers') }}">
+        <div class="form-group">
+            <label for="full_name">Customer Name</label>
+            <input id="full_name" name="full_name" type="text" placeholder="e.g. Maria Santos" required>
+        </div>
+        <div class="form-group">
+            <label for="phone">Phone Number</label>
+            <input id="phone" name="phone" type="text" placeholder="e.g. 0917-123-4567">
+        </div>
+        <button type="submit" class="btn btn-primary">+ Save Customer</button>
+    </form>
+</div>
+
+<div class="card">
+    <h2>Customer Directory</h2>
+    <table>
+        <thead>
+            <tr><th>ID</th><th>Full Name</th><th>Phone</th></tr>
+        </thead>
+        <tbody>
+        {% for c in customers %}
+            <tr>
+                <td>{{ c['customer_id'] }}</td>
+                <td>{{ c['full_name'] }}</td>
+                <td>{{ c['phone'] or '-' }}</td>
+            </tr>
+        {% else %}
+            <tr><td colspan="3">No customers added yet.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

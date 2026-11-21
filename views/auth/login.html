@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="login-wrapper">
+    <div class="login-title">Welcome to Velire Restaurant!</div>
+    <div class="login-subtitle">Restaurant Ordering &amp; Management System</div>
+
+    <form method="POST" action="{{ url_for('login') }}">
+        <div class="form-group">
+            <label for="username">Username</label>
+            <input id="username" name="username" type="text" placeholder="Enter username" required>
+        </div>
+        <div class="form-group">
+            <label for="password">Password</label>
+            <input id="password" name="password" type="password" placeholder="Enter password" required>
+        </div>
+        <button type="submit" class="btn btn-primary w-full">Sign In</button>
+    </form>
+
+    <div class="role-box">
+        <strong>Default Role Accounts:</strong><br>
+        Admin: <code>admin</code> / <code>admin123</code><br>
+        Manager: <code>manager</code> / <code>manager123</code><br>
+        Cashier: <code>cashier</code> / <code>cashier123</code><br>
+        Kitchen: <code>kitchen</code> / <code>kitchen123</code><br>
+        Staff: <code>staff</code> / <code>staff123</code>
+    </div>
+</div>
+{% endblock %}

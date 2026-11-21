@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ restaurant_name or "Velire Restaurant" }} - Ordering System</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+{% if session.get('user_id') %}
+<nav class="navbar">
+    <a href="{{ url_for('dashboard.index') }}" class="brand">{{ restaurant_name or "Velire Restaurant" }}</a>
+    <div class="nav-links">
+        <a href="{{ url_for('dashboard.index') }}">Dashboard</a>
+        <a href="{{ url_for('menu.display') }}">Digital Menu</a>
+        {% if session.get('role') in ['Administrator', 'Manager', 'Staff'] %}
+        <a href="{{ url_for('menu.categories') }}">Categories</a>
+        <a href="{{ url_for('menu.manage_items') }}">Menu Items</a>
+        {% endif %}
+        {% if session.get('role') in ['Administrator', 'Manager', 'Cashier', 'Staff'] %}
+        <a href="{{ url_for('customers.list_customers') }}">Customers</a>
+        <a href="{{ url_for('orders.new_order') }}">New Order</a>
+        {% endif %}
+        <a href="{{ url_for('orders.list_orders') }}">Orders</a>
+        {% if session.get('role') in ['Administrator', 'Manager', 'Kitchen Staff', 'Staff'] %}
+        <a href="{{ url_for('kitchen.display') }}">Kitchen (KDS)</a>
+        {% endif %}
+        <a href="{{ url_for('billing.receipt_history') }}">Receipts</a>
+        {% if session.get('role') in ['Administrator', 'Manager', 'Cashier'] %}
+        <a href="{{ url_for('reports.index') }}">Sales Reports</a>
+        {% endif %}
+        {% if session.get('role') == 'Administrator' %}
+        <a href="{{ url_for('admin.users') }}">Users</a>
+        <a href="{{ url_for('admin.backup') }}">Backup</a>
+        {% endif %}
+    </div>
+    <div style="display:flex; gap:0.5rem; align-items:center;">
+        <span class="user-badge">{{ session.get('full_name') }} ({{ session.get('role') }})</span>
+        <a href="{{ url_for('auth.logout') }}" class="btn btn-danger btn-sm">Logout</a>
+    </div>
+</nav>
+{% endif %}
+
+<div class="container">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+                <div class="alert alert-{{ category }}">{{ message }}</div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    {% block content %}{% endblock %}
+</div>
+</body>
+</html>

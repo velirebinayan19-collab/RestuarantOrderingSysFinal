@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-header">
+    <h1>{{ restaurant_name or "Velire Restaurant" }} — Create New Order</h1>
+</div>
+
+<div class="card">
+    <h2>Order Details</h2>
+    <form method="POST" action="{{ url_for('orders.new_order') }}">
+        <div class="form-group">
+            <label for="customer_id">Customer (Optional)</label>
+            <select id="customer_id" name="customer_id">
+                <option value="">Walk-in Guest</option>
+                {% for c in customers %}
+                    <option value="{{ c['customer_id'] }}">{{ c['full_name'] }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-group">
+            <label for="order_type">Order Type</label>
+            <select id="order_type" name="order_type">
+                <option value="Dine-In">Dine-In</option>
+                <option value="Take-Out">Take-Out</option>
+                <option value="Delivery">Delivery</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label for="item_id">Menu Item</label>
+            <select id="item_id" name="item_id">
+                <option value="">-- Select Menu Item --</option>
+                {% for item in items %}
+                    <option value="{{ item['item_id'] }}">{{ item['item_name'] }} (₱{{ "%.2f"|format(item['price']) }})</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-group">
+            <label for="quantity">Quantity</label>
+            <input id="quantity" name="quantity" type="number" min="1" value="1" required>
+        </div>
+        <button type="submit" class="btn btn-primary">+ Create Order</button>
+    </form>
+</div>
+{% endblock %}

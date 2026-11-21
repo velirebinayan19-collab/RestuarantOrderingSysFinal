@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-header">
+    <h1>{{ restaurant_name or "Velire Restaurant" }} Management Dashboard</h1>
+    <div>
+        <a href="{{ url_for('orders.new_order') }}" class="btn btn-primary">+ Create New Order</a>
+    </div>
+</div>
+
+<div class="grid-4">
+    <div class="stat-card">
+        <div class="label">Today's Orders</div>
+        <div class="value">{{ todays_orders }}</div>
+    </div>
+    <div class="stat-card" style="border-left-color: var(--success);">
+        <div class="label">Today's Sales</div>
+        <div class="value">₱{{ "%.2f"|format(todays_sales) }}</div>
+    </div>
+    <div class="stat-card" style="border-left-color: var(--accent);">
+        <div class="label">Pending / Preparing</div>
+        <div class="value">{{ pending_orders }} / {{ preparing_orders }}</div>
+    </div>
+    <div class="stat-card" style="border-left-color: var(--grey-charcoal);">
+        <div class="label">Completed / Paid</div>
+        <div class="value">{{ completed_orders }}</div>
+    </div>
+</div>
+
+<div class="grid-2">
+    <div class="card">
+        <h2>Top-Selling Menu Items</h2>
+        <table>
+            <thead><tr><th>Menu Item</th><th>Qty Sold</th><th>Revenue</th></tr></thead>
+            <tbody>
+            {% for item in top_items %}
+                <tr>
+                    <td>{{ item['item_name'] }}</td>
+                    <td>{{ item['qty_sold'] }}</td>
+                    <td>₱{{ "%.2f"|format(item['revenue']) }}</td>
+                </tr>
+            {% else %}
+                <tr><td colspan="3">No sales recorded yet.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <div class="card">
+        <h2>Sales by Category &amp; Payment Method</h2>
+        <table>
+            <thead><tr><th>Category</th><th>Total Sales</th></tr></thead>
+            <tbody>
+            {% for cat in category_sales %}
+                <tr><td>{{ cat['category_name'] }}</td><td>₱{{ "%.2f"|format(cat['total']) }}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        <br>
+        <table>
+            <thead><tr><th>Payment Method</th><th>Count</th><th>Total</th></tr></thead>
+            <tbody>
+            {% for pm in payment_methods %}
+                <tr><td>{{ pm['payment_method'] }}</td><td>{{ pm['cnt'] }}</td><td>₱{{ "%.2f"|format(pm['total']) }}</td></tr>
+            {% else %}
+                <tr><td colspan="3">No payments recorded yet.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card">
+    <h2>Recent Restaurant Orders</h2>
+    <table>
+        <thead>
+            <tr><th>Order #</th><th>Customer</th><th>Type</th><th>Status</th><th>Total</th><th>Action</th></tr>
+        </thead>
+        <tbody>
+        {% for o in recent_orders %}
+            <tr>
+                <td>{{ o['order_number'] }}</td>
+                <td>{{ o['customer_name'] }}</td>
+                <td>{{ o['order_type'] }}</td>
+                <td><span class="badge badge-info">{{ o['status'] }}</span></td>
+                <td>₱{{ "%.2f"|format(o['total_amount']) }}</td>
+                <td>
+                    <a href="{{ url_for('orders.detail', order_id=o['order_id']) }}" class="btn btn-secondary btn-sm">View</a>
+                    {% if o['status'] != 'PAID' %}
+                    <a href="{{ url_for('billing.checkout', order_id=o['order_id']) }}" class="btn btn-success btn-sm">Bill / Pay</a>
+                    {% endif %}
+                </td>
+            </tr>
+        {% else %}
+            <tr><td colspan="6">No orders yet. Click "+ Create New Order" to begin.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}
