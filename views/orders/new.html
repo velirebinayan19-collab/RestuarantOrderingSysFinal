@@ -1,43 +1,90 @@
+@'
 {% extends "base.html" %}
 {% block content %}
 <div class="page-header">
-    <h1>{{ restaurant_name or "Velire Restaurant" }} — Create New Order</h1>
+    <h1>{{ restaurant_name or "Velire Restaurant" }} — New Order &amp; Cart</h1>
 </div>
 
 <div class="card">
-    <h2>Order Details</h2>
+    <h2>Add Item to Cart</h2>
+    <form method="POST" action="{{ url_for('orders.cart_add') }}">
+        <label>Menu Item</label>
+        <select name="item_id" required>
+            {% for it in items %}
+            <option value="{{ it.item_id }}">{{ it.item_name }} — ₱{{ "%.2f"|format(it.price) }}</option>
+            {% endfor %}
+        </select>
+
+        <label>Quantity</label>
+        <input type="number" name="quantity" value="1" min="1" required>
+
+        <button type="submit" class="btn">Add to Cart</button>
+    </form>
+</div>
+
+<div class="card">
+    <h2>Current Cart ({{ total_qty }} item{{ "" if total_qty == 1 else "s" }})</h2>
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Item</th>
+                <th>Unit Price</th>
+                <th>Quantity</th>
+                <th>Subtotal</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in cart_items %}
+            <tr>
+                <td>{{ row.name }}</td>
+                <td>₱{{ "%.2f"|format(row.price) }}</td>
+                <td>
+                    <form method="POST" action="{{ url_for('orders.cart_update') }}" style="display:inline;">
+                        <input type="hidden" name="item_id" value="{{ row.item_id }}">
+                        <input type="number" name="quantity" value="{{ row.qty }}" min="0" style="width: 70px;">
+                        <button type="submit" class="btn">Update</button>
+                    </form>
+                </td>
+                <td>₱{{ "%.2f"|format(row.subtotal) }}</td>
+                <td>
+                    <form method="POST" action="{{ url_for('orders.cart_remove', item_id=row.item_id) }}" style="display:inline;">
+                        <button type="submit" class="btn">Remove</button>
+                    </form>
+                </td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="5">Your cart is currently empty.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <p style="margin-top: 12px;"><strong>Total Quantity:</strong> {{ total_qty }}</p>
+    <p><strong>Grand Total:</strong> ₱{{ "%.2f"|format(grand_total) }}</p>
+</div>
+
+<div class="card">
+    <h2>Finalize Order</h2>
     <form method="POST" action="{{ url_for('orders.new_order') }}">
-        <div class="form-group">
-            <label for="customer_id">Customer (Optional)</label>
-            <select id="customer_id" name="customer_id">
-                <option value="">Walk-in Guest</option>
-                {% for c in customers %}
-                    <option value="{{ c['customer_id'] }}">{{ c['full_name'] }}</option>
-                {% endfor %}
-            </select>
-        </div>
-        <div class="form-group">
-            <label for="order_type">Order Type</label>
-            <select id="order_type" name="order_type">
-                <option value="Dine-In">Dine-In</option>
-                <option value="Take-Out">Take-Out</option>
-                <option value="Delivery">Delivery</option>
-            </select>
-        </div>
-        <div class="form-group">
-            <label for="item_id">Menu Item</label>
-            <select id="item_id" name="item_id">
-                <option value="">-- Select Menu Item --</option>
-                {% for item in items %}
-                    <option value="{{ item['item_id'] }}">{{ item['item_name'] }} (₱{{ "%.2f"|format(item['price']) }})</option>
-                {% endfor %}
-            </select>
-        </div>
-        <div class="form-group">
-            <label for="quantity">Quantity</label>
-            <input id="quantity" name="quantity" type="number" min="1" value="1" required>
-        </div>
-        <button type="submit" class="btn btn-primary">+ Create Order</button>
+        <label>Customer</label>
+        <select name="customer_id">
+            <option value="">Walk-in Guest</option>
+            {% for c in customers %}
+            <option value="{{ c.customer_id }}">{{ c.full_name }}</option>
+            {% endfor %}
+        </select>
+
+        <label>Order Type</label>
+        <select name="order_type">
+            <option value="Dine-In">Dine-In</option>
+            <option value="Take-Out">Take-Out</option>
+            <option value="Delivery">Delivery</option>
+        </select>
+
+        <button type="submit" class="btn">Place Order</button>
     </form>
 </div>
 {% endblock %}
+'@ | Set-Content -Path "views\orders\new.html" -Encoding UTF8

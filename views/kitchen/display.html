@@ -1,10 +1,44 @@
+@'
 {% extends "base.html" %}
 {% block content %}
 <div class="page-header">
-    <h1>{{ restaurant_name or "Velire Restaurant" }} — Kitchen - Display</h1>
+    <h1>{{ restaurant_name or "Velire Restaurant" }} — Kitchen Display System (KDS)</h1>
 </div>
+
+{% if orders %}
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px;">
+    {% for o in orders %}
+    <div class="card">
+        <h2>{{ o.order_number }}</h2>
+        <p><strong>Customer:</strong> {{ o.customer_name }} ({{ o.order_type }})</p>
+        <p><strong>Order Time:</strong> {{ o.created_at or "Just now" }}</p>
+        <p><strong>Status:</strong> {{ o.status }}</p>
+
+        <hr style="margin: 10px 0;">
+        <ul style="list-style: none; padding-left: 0; margin: 10px 0;">
+            {% for it in o["items"] %}
+            <li style="font-size: 1.05em; margin-bottom: 4px;">
+                <strong>{{ it.quantity }} &times;</strong> {{ it.item_name }}
+            </li>
+            {% else %}
+            <li><em>No line items recorded for this order.</em></li>
+            {% endfor %}
+        </ul>
+        <hr style="margin: 10px 0;">
+
+        <form method="POST" style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px;">
+            <input type="hidden" name="order_id" value="{{ o.order_id }}">
+            <button type="submit" name="status" value="PREPARING" class="btn">Start Preparing</button>
+            <button type="submit" name="status" value="READY" class="btn">Mark Ready</button>
+            <button type="submit" name="status" value="COMPLETED" class="btn">Mark Completed</button>
+        </form>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
 <div class="card">
-    <h2>Kitchen - Display Module</h2>
-    <p>Active module for {{ restaurant_name or "Velire Restaurant" }}.</p>
+    <p>No active orders in the kitchen queue right now.</p>
 </div>
+{% endif %}
 {% endblock %}
+'@ | Set-Content -Path "views\kitchen\display.html" -Encoding UTF8

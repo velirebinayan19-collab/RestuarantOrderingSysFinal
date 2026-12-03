@@ -1,0 +1,37 @@
+﻿{% extends "base.html" %}
+{% block content %}
+<div class="page-header">
+    <h1>{{ restaurant_name or "Velire Restaurant" }} — Menu Item Sales Report</h1>
+</div>
+
+<div class="card" style="margin-bottom: 16px; display: flex; gap: 8px; flex-wrap: wrap;">
+    <a href="{{ url_for('reports.index') }}" class="btn">Reports Home</a>
+    <a href="{{ url_for('reports.daily_sales') }}" class="btn">Daily Sales</a>
+    <a href="{{ url_for('reports.summary') }}" class="btn">Sales Summary</a>
+</div>
+
+<div class="card">
+    <table style="width: 100%; border-collapse: collapse;">
+        <thead>
+            <tr>
+                <th style="text-align: left; padding: 8px; border-bottom: 1px solid #ddd;">Menu Item</th>
+                <th style="text-align: left; padding: 8px; border-bottom: 1px solid #ddd;">Quantity Sold</th>
+                <th style="text-align: left; padding: 8px; border-bottom: 1px solid #ddd;">Sales</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for item in menu_sales %}
+            <tr>
+                <td style="padding: 8px; border-bottom: 1px solid #eee;">{{ item.menu_item }}</td>
+                <td style="padding: 8px; border-bottom: 1px solid #eee;">{{ item.quantity_sold }}</td>
+                <td style="padding: 8px; border-bottom: 1px solid #eee;">₱{{ "%.0f"|format(item.sales) }}</td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="3" style="padding: 12px; text-align: center;">No paid menu item sales recorded yet.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

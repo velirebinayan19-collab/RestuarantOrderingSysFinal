@@ -1,0 +1,53 @@
+﻿{% extends "base.html" %}
+{% block content %}
+<div class="page-header">
+    <h1>{{ restaurant_name or "Velire Restaurant" }} - Daily Sales Report</h1>
+</div>
+
+<div class="card" style="margin-bottom: 16px;">
+    <form method="GET" action="{{ url_for('reports.daily_sales') }}" style="display: flex; flex-wrap: wrap; gap: 12px; align-items: end;">
+        <div>
+            <label for="date"><strong>Select Date</strong></label>
+            <input type="date" id="date" name="date" value="{{ selected_date }}">
+        </div>
+        <div style="display: flex; gap: 8px;">
+            <button type="submit" class="btn">Generate Report</button>
+            <a href="{{ url_for('reports.daily_sales') }}" class="btn">Today</a>
+            <a href="{{ url_for('reports.index') }}" class="btn">All Reports</a>
+        </div>
+    </form>
+</div>
+
+<div class="card" style="margin-bottom: 16px;">
+    <h2>Total Revenue ({{ selected_date }}): ₱{{ "%.2f"|format(daily_total_revenue or 0) }}</h2>
+</div>
+
+<div class="card">
+    <table style="width: 100%; border-collapse: collapse;">
+        <thead>
+            <tr>
+                <th style="text-align: left; padding: 8px; border-bottom: 1px solid #ddd;">Order</th>
+                <th style="text-align: left; padding: 8px; border-bottom: 1px solid #ddd;">Customer</th>
+                <th style="text-align: left; padding: 8px; border-bottom: 1px solid #ddd;">Total</th>
+                <th style="text-align: left; padding: 8px; border-bottom: 1px solid #ddd;">Payment</th>
+                <th style="text-align: left; padding: 8px; border-bottom: 1px solid #ddd;">Date</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in sales_rows %}
+            <tr>
+                <td style="padding: 8px; border-bottom: 1px solid #eee;">{{ row.order }}</td>
+                <td style="padding: 8px; border-bottom: 1px solid #eee;">{{ row.customer }}</td>
+                <td style="padding: 8px; border-bottom: 1px solid #eee;">₱{{ "%.2f"|format(row.total or 0) }}</td>
+                <td style="padding: 8px; border-bottom: 1px solid #eee;">{{ row.payment }}</td>
+                <td style="padding: 8px; border-bottom: 1px solid #eee;">{{ row.date }}</td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="5" style="padding: 12px; text-align: center;">No paid sales recorded for {{ selected_date }}.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

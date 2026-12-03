@@ -1,0 +1,59 @@
+﻿{% extends "base.html" %}
+{% block content %}
+<style>
+@media print {
+    nav, header, .no-print, .btn, .flash-messages { display: none !important; }
+    .receipt-card { box-shadow: none !important; border: 1px solid #000 !important; max-width: 100% !important; }
+}
+</style>
+
+<div class="page-header no-print">
+    <h1>{{ restaurant_name or "Velire Restaurant" }} — Receipt</h1>
+</div>
+
+{% if order %}
+<div class="card receipt-card" style="max-width: 460px; font-family: monospace;">
+    <h2 style="text-align: center; margin-bottom: 4px;">{{ (restaurant_name or "VELIRE RESTAURANT")|upper }}</h2>
+    <p style="text-align: center; margin: 2px 0;">Receipt #: <strong>{{ receipt_number }}</strong></p>
+    <p style="text-align: center; margin: 2px 0;">Order #: <strong>{{ order.order_number }}</strong></p>
+    <p style="text-align: center; margin: 2px 0;">Customer: {{ order.customer_name }}</p>
+    <p style="text-align: center; margin: 2px 0;">Date: {{ order.created_at or "Just now" }}</p>
+
+    <hr style="margin: 10px 0;">
+    {% for it in items %}
+    {% set line_sub = it.subtotal if it.subtotal is not none else (it.quantity * it.unit_price) %}
+    <div style="display: flex; justify-content: space-between; margin: 4px 0;">
+        <span>{{ it.item_name }} {{ it.quantity }} &times; ₱{{ "%.0f"|format(it.unit_price) }}</span>
+        <span>= ₱{{ "%.0f"|format(line_sub) }}</span>
+    </div>
+    {% else %}
+    <p><em>No itemized rows recorded.</em></p>
+    {% endfor %}
+
+    <hr style="margin: 10px 0;">
+    <div style="display: flex; justify-content: space-between; margin: 4px 0;">
+        <strong>Total</strong>
+        <strong>₱{{ "%.0f"|format(total_amount) }}</strong>
+    </div>
+    <div style="display: flex; justify-content: space-between; margin: 4px 0;">
+        <span>Amount Paid ({{ payment_method }})</span>
+        <span>₱{{ "%.0f"|format(amount_paid) }}</span>
+    </div>
+    <div style="display: flex; justify-content: space-between; margin: 4px 0;">
+        <strong>Change</strong>
+        <strong>₱{{ "%.0f"|format(change_amount) }}</strong>
+    </div>
+
+    <p style="text-align: center; margin-top: 16px;"><strong>Thank you!</strong></p>
+</div>
+
+<div class="no-print" style="margin-top: 14px; display: flex; gap: 10px;">
+    <button type="button" onclick="window.print()" class="btn">Print Receipt</button>
+    <a href="{{ url_for('billing.receipt_history') }}" class="btn">Receipt History</a>
+</div>
+{% else %}
+<div class="card">
+    <p>Receipt not found for order #{{ order_id }}.</p>
+</div>
+{% endif %}
+{% endblock %}

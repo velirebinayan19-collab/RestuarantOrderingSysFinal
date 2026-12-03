@@ -1,10 +1,85 @@
+@'
 {% extends "base.html" %}
 {% block content %}
 <div class="page-header">
-    <h1>{{ restaurant_name or "Velire Restaurant" }} — Billing - Checkout</h1>
+    <h1>{{ restaurant_name or "Velire Restaurant" }} — Billing &amp; Checkout</h1>
 </div>
+
+{% if order %}
 <div class="card">
-    <h2>Billing - Checkout Module</h2>
-    <p>Active module for {{ restaurant_name or "Velire Restaurant" }}.</p>
+    <h2>{{ order.order_number }} ({{ order.order_type }})</h2>
+    <p><strong>Customer:</strong> {{ order.customer_name }}</p>
+    <p><strong>Current Status:</strong> {{ order.status }}</p>
+
+    <hr style="margin: 12px 0;">
+    {% if breakdown %}
+    <p><strong>Subtotal:</strong> ₱{{ "%.2f"|format(breakdown.subtotal) }}</p>
+    <p><strong>Discount:</strong> ₱{{ "%.2f"|format(breakdown.discount) }}</p>
+    <p><strong>Service Charge:</strong> ₱{{ "%.2f"|format(breakdown.service_charge) }}</p>
+    <p><strong>Tax/VAT:</strong> ₱{{ "%.2f"|format(breakdown.vat) }}</p>
+    <p><strong>Other Charges:</strong> ₱{{ "%.2f"|format(breakdown.other_charges) }}</p>
+    <p><strong>Final Total:</strong> ₱{{ "%.2f"|format(breakdown.final_total) }}</p>
+    {% endif %}
+    <p><strong>Amount Due:</strong> ₱<span id="amountDue">{{ "%.2f"|format(amount_due) }}</span></p>
+    <p><strong>Change:</strong> ₱<span id="changeDisplay">{{ "%.2f"|format(change) }}</span></p>
+    <p><strong>Balance:</strong> ₱<span id="balanceDisplay">{{ "%.2f"|format(balance) }}</span></p>
+    <hr style="margin: 12px 0;">
+
+    {% if order.status != 'PAID' %}
+    <form method="POST" style="display: flex; flex-direction: column; gap: 10px; max-width: 360px; margin-top: 10px;">
+        <label>
+            <strong>Payment Method:</strong>
+            <select name="payment_method" required style="width: 100%; padding: 6px; margin-top: 4px;">
+                <option value="Cash">Cash</option>
+                <option value="GCash">GCash</option>
+                <option value="Maya">Maya</option>
+                <option value="Card">Debit / Credit Card</option>
+            </select>
+        </label>
+
+        <label>
+            <strong>Amount Paid (₱):</strong>
+            <input type="number" step="0.01" min="0" name="amount_paid" id="amountPaidInput"
+                   value="{{ "%.2f"|format(amount_due) }}" required
+                   style="width: 100%; padding: 6px; margin-top: 4px;">
+        </label>
+
+        <button type="submit" class="btn">Complete Payment</button>
+    </form>
+
+    <script>
+    (function() {
+        const due = parseFloat(document.getElementById("amountDue").textContent) || 0;
+        const paidInput = document.getElementById("amountPaidInput");
+        const changeEl = document.getElementById("changeDisplay");
+        const balanceEl = document.getElementById("balanceDisplay");
+
+        function recalc() {
+            const paid = parseFloat(paidInput.value);
+            if (isNaN(paid) || paid < 0) {
+                changeEl.textContent = "0.00";
+                balanceEl.textContent = due.toFixed(2);
+                return;
+            }
+            const changeVal = paid > due ? paid - due : 0;
+            const balanceVal = paid < due ? due - paid : 0;
+            changeEl.textContent = changeVal.toFixed(2);
+            balanceEl.textContent = balanceVal.toFixed(2);
+        }
+
+        paidInput.addEventListener("input", recalc);
+        recalc();
+    })();
+    </script>
+    {% else %}
+    <p style="margin-top: 12px;"><strong>This order has already been paid.</strong></p>
+    <a href="{{ url_for('billing.receipt_history') }}" class="btn">View Receipts</a>
+    {% endif %}
 </div>
+{% else %}
+<div class="card">
+    <p>Order #{{ order_id }} was not found.</p>
+</div>
+{% endif %}
 {% endblock %}
+'@ | Set-Content -Path "views\billing\checkout.html" -Encoding UTF8

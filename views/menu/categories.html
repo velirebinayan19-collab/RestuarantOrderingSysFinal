@@ -3,8 +3,30 @@
 <div class="page-header">
     <h1>{{ restaurant_name or "Velire Restaurant" }} — Menu - Categories</h1>
 </div>
+
 <div class="card">
-    <h2>Menu - Categories Module</h2>
-    <p>Active module for {{ restaurant_name or "Velire Restaurant" }}.</p>
+    <h2>Menu Categories</h2>
+    <table class="table">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Category Name</th>
+                <th>Menu Items</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for cat in categories %}
+            <tr>
+                <td>{{ cat.category_id }}</td>
+                <td>{{ cat.category_name }}</td>
+                <td>{{ cat.item_count }}</td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="3">No categories found.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
 </div>
 {% endblock %}

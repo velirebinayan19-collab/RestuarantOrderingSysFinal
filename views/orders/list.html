@@ -3,8 +3,45 @@
 <div class="page-header">
     <h1>{{ restaurant_name or "Velire Restaurant" }} — Orders - List</h1>
 </div>
+
 <div class="card">
-    <h2>Orders - List Module</h2>
-    <p>Active module for {{ restaurant_name or "Velire Restaurant" }}.</p>
+    <h2>Orders Queue</h2>
+    <p><a href="{{ url_for('orders.new_order') }}" class="btn">+ New Order</a></p>
+
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Order #</th>
+                <th>Customer</th>
+                <th>Type</th>
+                <th>Status</th>
+                <th>Total</th>
+                <th>Date</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for o in orders %}
+            <tr>
+                <td>{{ o.order_number }}</td>
+                <td>{{ o.customer_name }}</td>
+                <td>{{ o.order_type }}</td>
+                <td><strong>{{ o.status }}</strong></td>
+                <td>₱{{ "%.2f"|format(o.total_amount) }}</td>
+                <td>{{ o.created_at or "-" }}</td>
+                <td>
+                    <a href="{{ url_for('orders.detail', order_id=o.order_id) }}" class="btn">Details</a>
+                    {% if o.status != 'PAID' and o.status != 'CANCELLED' %}
+                    <a href="{{ url_for('billing.checkout', order_id=o.order_id) }}" class="btn">Checkout</a>
+                    {% endif %}
+                </td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="7">No orders found yet.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
 </div>
 {% endblock %}

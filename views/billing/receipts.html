@@ -1,10 +1,56 @@
+﻿@'
 {% extends "base.html" %}
 {% block content %}
 <div class="page-header">
-    <h1>{{ restaurant_name or "Velire Restaurant" }} — Billing - Receipts</h1>
+    <h1>{{ restaurant_name or "Velire Restaurant" }} — Receipt History</h1>
 </div>
+
+<div class="card" style="margin-bottom: 16px;">
+    <form method="GET" action="{{ url_for('billing.receipt_history') }}" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; align-items: end;">
+        <div>
+            <label for="receipt_no"><strong>Receipt #</strong></label>
+            <input type="text" id="receipt_no" name="receipt_no" value="{{ receipt_no or '' }}" placeholder="e.g. RCP-">
+        </div>
+        <div>
+            <label for="order_no"><strong>Order #</strong></label>
+            <input type="text" id="order_no" name="order_no" value="{{ order_no or '' }}" placeholder="e.g. ORD-">
+        </div>
+        <div>
+            <label for="customer"><strong>Customer</strong></label>
+            <input type="text" id="customer" name="customer" value="{{ customer_q or '' }}" placeholder="Customer name">
+        </div>
+        <div>
+            <label for="date"><strong>Date</strong></label>
+            <input type="text" id="date" name="date" value="{{ date_q or '' }}" placeholder="YYYY-MM-DD">
+        </div>
+        <div style="display: flex; gap: 8px;">
+            <button type="submit" class="btn">Search</button>
+            <a href="{{ url_for('billing.receipt_history') }}" class="btn">Reset</a>
+        </div>
+    </form>
+</div>
+
+{% if receipts %}
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px;">
+    {% for r in receipts %}
+    <div class="card">
+        <h2>{{ r.display_receipt_number }}</h2>
+        <p><strong>Order #:</strong> {{ r.order_number }}</p>
+        <p><strong>Customer:</strong> {{ r.customer_name }}</p>
+        <p><strong>Type:</strong> {{ r.order_type }}</p>
+        <p><strong>Payment:</strong> {{ r.payment_method or "Cash" }}</p>
+        <p><strong>Total:</strong> ₱{{ "%.2f"|format(r.total_amount) }}</p>
+        <p><strong>Date:</strong> {{ r.created_at or "Just now" }}</p>
+        <div style="margin-top: 10px;">
+            <a href="{{ url_for('billing.receipt', order_id=r.order_id) }}" class="btn">View / Print Receipt</a>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
 <div class="card">
-    <h2>Billing - Receipts Module</h2>
-    <p>Active module for {{ restaurant_name or "Velire Restaurant" }}.</p>
+    <p>No matching paid receipts found.</p>
 </div>
+{% endif %}
 {% endblock %}
+'@ | Set-Content -Path "views\billing\receipts.html" -Encoding UTF8

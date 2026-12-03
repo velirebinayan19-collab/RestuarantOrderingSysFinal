@@ -1,0 +1,113 @@
+﻿{% extends "base.html" %}
+{% block content %}
+<div class="page-header">
+    <h1>{{ restaurant_name or "Velire Restaurant" }} — Sales Summary Reports</h1>
+</div>
+
+<div class="card" style="margin-bottom: 16px; display: flex; gap: 8px; flex-wrap: wrap;">
+    <a href="{{ url_for('reports.index') }}" class="btn">Reports Home</a>
+    <a href="{{ url_for('reports.daily_sales') }}" class="btn">Daily Sales</a>
+    <a href="{{ url_for('reports.menu_item_sales') }}" class="btn">Menu Item Sales</a>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 16px;">
+    <div class="card">
+        <h3>Daily Sales ({{ today_str }})</h3>
+        <p><strong>₱{{ "%.2f"|format(daily_sales) }}</strong> ({{ daily_orders }} orders)</p>
+    </div>
+    <div class="card">
+        <h3>Weekly Sales</h3>
+        <p><strong>₱{{ "%.2f"|format(weekly_sales) }}</strong> ({{ weekly_orders }} orders)</p>
+    </div>
+    <div class="card">
+        <h3>Monthly Sales ({{ month_prefix }})</h3>
+        <p><strong>₱{{ "%.2f"|format(monthly_sales) }}</strong> ({{ monthly_orders }} orders)</p>
+    </div>
+    <div class="card">
+        <h3>Number of Orders (Paid)</h3>
+        <p><strong>{{ paid_order_count }}</strong></p>
+    </div>
+    <div class="card">
+        <h3>Average Order Value</h3>
+        <p><strong>₱{{ "%.2f"|format(avg_order_value) }}</strong></p>
+    </div>
+</div>
+
+<div class="card" style="margin-bottom: 16px;">
+    <h2>Sales by Menu Item</h2>
+    <table style="width: 100%; border-collapse: collapse;">
+        <thead>
+            <tr>
+                <th style="text-align: left; padding: 8px; border-bottom: 1px solid #ddd;">Menu Item</th>
+                <th style="text-align: left; padding: 8px; border-bottom: 1px solid #ddd;">Quantity Sold</th>
+                <th style="text-align: left; padding: 8px; border-bottom: 1px solid #ddd;">Sales</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in menu_item_sales %}
+            <tr>
+                <td style="padding: 8px; border-bottom: 1px solid #eee;">{{ row.item_name }}</td>
+                <td style="padding: 8px; border-bottom: 1px solid #eee;">{{ row.quantity_sold }}</td>
+                <td style="padding: 8px; border-bottom: 1px solid #eee;">₱{{ "%.2f"|format(row.sales) }}</td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="3" style="padding: 10px; text-align: center;">No menu item sales yet.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<div class="card" style="margin-bottom: 16px;">
+    <h2>Sales by Category</h2>
+    <table style="width: 100%; border-collapse: collapse;">
+        <thead>
+            <tr>
+                <th style="text-align: left; padding: 8px; border-bottom: 1px solid #ddd;">Category</th>
+                <th style="text-align: left; padding: 8px; border-bottom: 1px solid #ddd;">Quantity Sold</th>
+                <th style="text-align: left; padding: 8px; border-bottom: 1px solid #ddd;">Sales</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for cat in category_sales %}
+            <tr>
+                <td style="padding: 8px; border-bottom: 1px solid #eee;">{{ cat.category_name }}</td>
+                <td style="padding: 8px; border-bottom: 1px solid #eee;">{{ cat.quantity_sold }}</td>
+                <td style="padding: 8px; border-bottom: 1px solid #eee;">₱{{ "%.2f"|format(cat.sales) }}</td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="3" style="padding: 10px; text-align: center;">No category sales yet.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<div class="card">
+    <h2>Sales by Payment Method</h2>
+    <table style="width: 100%; border-collapse: collapse;">
+        <thead>
+            <tr>
+                <th style="text-align: left; padding: 8px; border-bottom: 1px solid #ddd;">Payment Method</th>
+                <th style="text-align: left; padding: 8px; border-bottom: 1px solid #ddd;">Orders</th>
+                <th style="text-align: left; padding: 8px; border-bottom: 1px solid #ddd;">Sales</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for pm in payment_summary %}
+            <tr>
+                <td style="padding: 8px; border-bottom: 1px solid #eee;">{{ pm.payment_method }}</td>
+                <td style="padding: 8px; border-bottom: 1px solid #eee;">{{ pm.orders }}</td>
+                <td style="padding: 8px; border-bottom: 1px solid #eee;">₱{{ "%.2f"|format(pm.sales) }}</td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="3" style="padding: 10px; text-align: center;">No payment records yet.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}
