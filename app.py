@@ -10,6 +10,62 @@ app = Flask(__name__, template_folder="views", static_folder="static")
 app.config.from_object(Config)
 
 
+
+# Restaurant Pricing & Tax Policy Defaults
+PRICING_POLICY = {
+    "default_discount_type": "none",  # "none", "percent", or "fixed"
+    "default_discount_value": 0.0,    # e.g., 10.0 for 10% or 42.0 for ₱42
+    "service_charge_rate": 0.0,       # e.g., 0.10 for 10% (0.0 if not applicable)
+    "vat_rate": 0.0,                  # e.g., 0.12 for 12% VAT (0.0 if not applicable)
+    "vat_inclusive": True,            # True if menu prices already include VAT
+}
+
+
+def calculate_bill_breakdown(
+    subtotal,
+    discount_type=None,
+    discount_value=None,
+    service_charge_rate=None,
+    vat_rate=None,
+    vat_inclusive=None,
+):
+    subtotal = round(max(float(subtotal or 0.0), 0.0), 2)
+    dtype = (discount_type or PRICING_POLICY["default_discount_type"]).lower()
+    dval = max(float(PRICING_POLICY["default_discount_value"] if discount_value is None else discount_value), 0.0)
+    sc_rate = max(float(PRICING_POLICY["service_charge_rate"] if service_charge_rate is None else service_charge_rate), 0.0)
+    v_rate = max(float(PRICING_POLICY["vat_rate"] if vat_rate is None else vat_rate), 0.0)
+    inclusive = PRICING_POLICY["vat_inclusive"] if vat_inclusive is None else bool(vat_inclusive)
+
+    if dtype == "percent":
+        discount_amount = round(subtotal * (dval / 100.0), 2)
+    elif dtype == "fixed":
+        discount_amount = round(dval, 2)
+    else:
+        discount_amount = 0.0
+
+    discount_amount = min(discount_amount, subtotal)
+    discounted_subtotal = round(subtotal - discount_amount, 2)
+
+    service_charge = round(discounted_subtotal * sc_rate, 2)
+
+    if v_rate > 0 and not inclusive:
+        vat_amount = round((discounted_subtotal + service_charge) * v_rate, 2)
+    else:
+        vat_amount = 0.0
+
+    other_charges = round(service_charge + vat_amount, 2)
+    final_total = round(discounted_subtotal + other_charges, 2)
+
+    return {
+        "subtotal": subtotal,
+        "discount_amount": discount_amount,
+        "service_charge": service_charge,
+        "vat_amount": vat_amount,
+        "other_charges": other_charges,
+        "final_total": final_total,
+    }
+
+
 def parse_positive_int(raw_value):
     try:
         value = int(raw_value)
@@ -913,7 +969,7 @@ def order_detail(order_id):
     conn = get_connection()
     if request.method == "POST":
         new_status = request.form.get("status", "").strip()
-        if new_status in ("PENDING", "PREPARING", "READY", "COMPLETED", "SERVED", "PAID", "CANCELLED"):
+        if new_status in ("PENDING", "SENT TO KITCHEN", "PREPARING", "READY", "COMPLETED", "SERVED", "PAID", "CANCELLED"):
             conn.execute("UPDATE orders SET status = ? WHERE order_id = ?", (new_status, order_id))
             conn.commit()
             flash(f"Order status updated to {new_status}.", "info")
@@ -950,7 +1006,7 @@ def kitchen_display():
     if request.method == "POST":
         order_id = request.form.get("order_id")
         next_status = request.form.get("status")
-        if order_id and next_status in ("PENDING", "PREPARING", "READY", "COMPLETED"):
+        if order_id and next_status in ("PENDING", "SENT TO KITCHEN", "PREPARING", "READY", "COMPLETED"):
             conn.execute("UPDATE orders SET status = ? WHERE order_id = ?", (next_status, int(order_id)))
             conn.commit()
             flash(f"Kitchen order #{order_id} marked as {next_status}.", "info")
@@ -960,7 +1016,7 @@ def kitchen_display():
                COALESCE(c.full_name, 'Walk-in Guest') AS customer_name
         FROM orders o
         LEFT JOIN customers c ON o.customer_id = c.customer_id
-        WHERE o.status IN ('PENDING', 'PREPARING', 'READY')
+        WHERE o.status IN ('PENDING', 'SENT TO KITCHEN', 'PREPARING', 'READY')
         ORDER BY o.order_id ASC
         """
     ).fetchall()
