@@ -1,40 +1,99 @@
 {% extends "base.html" %}
 {% block content %}
 <div class="page-header">
-    <h1>{{ restaurant_name or "Velire Restaurant" }} — Menu - Display</h1>
+    <h1>{{ restaurant_name or "Velire Restaurant" }} — Digital Menu</h1>
+</div>
+
+{% set search_q = (request.args.get('q', '') | trim | lower) %}
+{% set avail_filter = request.args.get('availability', '') %}
+{% set cat_filter = request.args.get('category', '') %}
+
+<div class="card" style="margin-bottom: 1.25rem;">
+    <form method="GET" action="{{ url_for('menu_display') }}" class="menu-filter-bar" style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+        <input
+            type="text"
+            name="q"
+            value="{{ request.args.get('q', '') }}"
+            placeholder="Search menu items..."
+        />
+        <select name="category">
+            <option value="" {{ "selected" if cat_filter == "" else "" }}>All Categories</option>
+            {% for cat in categories %}
+                <option value="{{ cat['category_name'] }}" {{ "selected" if cat_filter == cat['category_name'] else "" }}>
+                    {{ cat['category_name'] }}
+                </option>
+            {% endfor %}
+        </select>
+        <select name="availability">
+            <option value="" {{ "selected" if avail_filter == "" else "" }}>All Availability</option>
+            <option value="available" {{ "selected" if avail_filter == "available" else "" }}>Available</option>
+            <option value="unavailable" {{ "selected" if avail_filter == "unavailable" else "" }}>Unavailable</option>
+        </select>
+        <button type="submit" class="btn btn-primary">Filter</button>
+        {% if request.args.get('q') or avail_filter or cat_filter %}
+            <a href="{{ url_for('menu_display') }}" class="btn">Reset</a>
+        {% endif %}
+    </form>
 </div>
 
 {% for cat in categories %}
-<div class="card">
-    <h2>{{ cat.category_name }}</h2>
-    <table class="table">
-        <thead>
-            <tr>
-                <th>Item Name</th>
-                <th>Price</th>
-                <th>Status</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% set ns = namespace(has_items=false) %}
+    {% if not cat_filter or cat_filter == cat['category_name'] %}
+    <div class="card" style="margin-bottom: 1.25rem;">
+        <h2>{{ cat['category_name'] }}</h2>
+
+        {% set ns = namespace(has_items=false) %}
+        <div class="menu-card-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 1rem; margin-top: 0.75rem;">
             {% for item in items %}
-                {% if item.category_name == cat.category_name %}
+                {% set matches_cat = (item['category_name'] == cat['category_name']) %}
+                {% set matches_q = (not search_q) or (search_q in ((item['item_name'] or '') | lower)) %}
+                {% set matches_avail = (
+                    (not avail_filter)
+                    or (avail_filter == 'available' and item['is_available'])
+                    or (avail_filter == 'unavailable' and not item['is_available'])
+                ) %}
+                {% if matches_cat and matches_q and matches_avail %}
                     {% set ns.has_items = true %}
-                    <tr>
-                        <td>{{ item.item_name }}</td>
-                        <td>₱{{ "%.2f"|format(item.price) }}</td>
-                        <td>{{ "Available" if item.is_available else "Unavailable" }}</td>
-                    </tr>
+                    <div class="card" style="padding: 0.9rem; border: 1px solid rgba(0,0,0,0.12);">
+                        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem;">
+                            <h3 style="margin: 0; font-size: 1.05rem;">{{ item['item_name'] }}</h3>
+                            <span class="badge badge-info">
+                                {{ "Available" if item['is_available'] else "Unavailable" }}
+                            </span>
+                        </div>
+
+                        <p style="margin: 0.5rem 0 0.25rem; font-size: 1.1rem; font-weight: 600;">
+                            ₱{{ "%.2f"|format(item['price']) }}
+                        </p>
+
+                        <p style="margin: 0 0 0.5rem; font-size: 0.85rem; opacity: 0.8;">
+                            Item #{{ item['item_id'] }} • {{ item['category_name'] }}
+                        </p>
+
+                        {% if 'description' in item.keys() and item['description'] %}
+                            <p style="margin: 0 0 0.75rem; font-size: 0.9rem;">{{ item['description'] }}</p>
+                        {% endif %}
+
+                        <div style="display: flex; gap: 0.4rem; flex-wrap: wrap; margin-top: 0.5rem;">
+                            <form method="POST" action="{{ url_for('toggle_menu_item_availability', item_id=item['item_id']) }}" style="display:inline;">
+                                <button type="submit" class="btn">
+                                    {{ "Set Unavailable" if item['is_available'] else "Set Available" }}
+                                </button>
+                            </form>
+                            <a href="{{ url_for('edit_menu_item', item_id=item['item_id']) }}" class="btn">Edit</a>
+                            <form method="POST" action="{{ url_for('delete_menu_item', item_id=item['item_id']) }}" style="display:inline;" onsubmit="return confirm('Delete {{ item['item_name'] }}?');">
+                                <button type="submit" class="btn">Delete</button>
+                            </form>
+                        </div>
+                    </div>
                 {% endif %}
             {% endfor %}
-            {% if not ns.has_items %}
-            <tr>
-                <td colspan="3">No items in this category yet.</td>
-            </tr>
-            {% endif %}
-        </tbody>
-    </table>
-</div>
+        </div>
+
+        {% if not ns.has_items %}
+            <p style="margin-top: 0.75rem;">No matching items in this category.</p>
+        {% endif %}
+    </div>
+    {% endif %}
 {% else %}
 <div class="card">
     <p>No menu categories found.</p>

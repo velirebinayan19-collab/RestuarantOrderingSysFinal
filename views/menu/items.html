@@ -36,9 +36,34 @@
 
 <div class="card">
     <h2>Menu Catalog</h2>
+    <form method="GET" action="{{ url_for('menu.manage_items') }}" style="margin-bottom: 1rem; display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+        <input
+            type="text"
+            name="q"
+            value="{{ q or '' }}"
+            placeholder="Search item or category..."
+        >
+        <select name="availability">
+            <option value="" {{ "selected" if not availability else "" }}>All Statuses</option>
+            <option value="available" {{ "selected" if availability == "available" else "" }}>Available</option>
+            <option value="unavailable" {{ "selected" if availability == "unavailable" else "" }}>Unavailable</option>
+        </select>
+        <button type="submit" class="btn btn-primary">Search</button>
+        {% if q or availability %}
+            <a href="{{ url_for('menu.manage_items') }}" class="btn">Reset</a>
+        {% endif %}
+    </form>
+
     <table>
         <thead>
-            <tr><th>ID</th><th>Item Name</th><th>Category</th><th>Price</th><th>Status</th></tr>
+            <tr>
+                <th>ID</th>
+                <th>Item Name</th>
+                <th>Category</th>
+                <th>Price</th>
+                <th>Status</th>
+                <th>Actions</th>
+            </tr>
         </thead>
         <tbody>
         {% for item in items %}
@@ -52,9 +77,20 @@
                         {{ "Available" if item['is_available'] else "Unavailable" }}
                     </span>
                 </td>
+                <td style="white-space: nowrap;">
+                    <form method="POST" action="{{ url_for('menu.toggle_item', item_id=item['item_id']) }}" style="display:inline;">
+                        <button type="submit" class="btn">
+                            {{ "Set Unavailable" if item['is_available'] else "Set Available" }}
+                        </button>
+                    </form>
+                    <a href="{{ url_for('menu.edit_item', item_id=item['item_id']) }}" class="btn">Edit</a>
+                    <form method="POST" action="{{ url_for('menu.delete_item', item_id=item['item_id']) }}" style="display:inline;" onsubmit="return confirm('Delete {{ item['item_name'] }}?');">
+                        <button type="submit" class="btn">Delete</button>
+                    </form>
+                </td>
             </tr>
         {% else %}
-            <tr><td colspan="5">No menu items added yet.</td></tr>
+            <tr><td colspan="6">No menu items found.</td></tr>
         {% endfor %}
         </tbody>
     </table>

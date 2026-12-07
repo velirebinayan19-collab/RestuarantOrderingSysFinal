@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-header">
+    <h1>{{ restaurant_name or "Velire Restaurant" }} — Edit Menu Item</h1>
+</div>
+
+<div class="card">
+    <form method="POST" action="{{ url_for('menu.edit_item', item_id=item['item_id']) }}">
+        <div class="form-group">
+            <label for="item_name">Item / Product Name</label>
+            <input id="item_name" type="text" name="item_name" value="{{ item['item_name'] }}" required />
+        </div>
+
+        <div class="form-group">
+            <label for="category_id">Category</label>
+            <select id="category_id" name="category_id" required>
+                {% for cat in categories %}
+                    <option value="{{ cat['category_id'] }}" {{ "selected" if cat['category_id'] == item['category_id'] else "" }}>
+                        {{ cat['category_name'] }}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label for="price">Price (₱)</label>
+            <input id="price" type="number" step="0.01" min="0" name="price" value="{{ '%.2f'|format(item['price']) }}" required />
+        </div>
+
+        <div class="form-group">
+            <label for="is_available">Availability</label>
+            <select id="is_available" name="is_available">
+                <option value="1" {{ "selected" if item['is_available'] else "" }}>Available</option>
+                <option value="0" {{ "selected" if not item['is_available'] else "" }}>Unavailable</option>
+            </select>
+        </div>
+
+        <button type="submit" class="btn btn-primary">Save Changes</button>
+        <a href="{{ url_for('menu.display') }}" class="btn">Cancel</a>
+    </form>
+</div>
+{% endblock %}

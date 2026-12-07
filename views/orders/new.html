@@ -1,30 +1,49 @@
-@'
 {% extends "base.html" %}
 {% block content %}
 <div class="page-header">
-    <h1>{{ restaurant_name or "Velire Restaurant" }} — New Order &amp; Cart</h1>
+    <h1>{{ restaurant_name or "Velire Restaurant" }} — New Order & Cart</h1>
 </div>
 
-<div class="card">
+<div class="card" style="margin-bottom: 1.25rem;">
     <h2>Add Item to Cart</h2>
-    <form method="POST" action="{{ url_for('orders.cart_add') }}">
-        <label>Menu Item</label>
-        <select name="item_id" required>
-            {% for it in items %}
-            <option value="{{ it.item_id }}">{{ it.item_name }} — ₱{{ "%.2f"|format(it.price) }}</option>
-            {% endfor %}
-        </select>
+    <form method="POST" action="{{ url_for('orders.cart_add') }}" style="display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: flex-end;">
+        <div class="form-group" style="margin-bottom: 0;">
+            <label for="category_filter">Menu Category</label>
+            <select id="category_filter">
+                <option value="">All Categories</option>
+                {% for cat in categories %}
+                    <option value="{{ cat['category_id'] }}">{{ cat['category_name'] }}</option>
+                {% endfor %}
+            </select>
+        </div>
 
-        <label>Quantity</label>
-        <input type="number" name="quantity" value="1" min="1" required>
+        <div class="form-group" style="margin-bottom: 0;">
+            <label for="item_id">Menu Item</label>
+            <select id="item_id" name="item_id" required>
+                {% for item in items %}
+                    <option value="{{ item['item_id'] }}" data-category-id="{{ item['category_id'] }}">
+                        {{ item['item_name'] }} — ₱{{ "%.2f"|format(item['price']) }} ({{ item['category_name'] }})
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
 
-        <button type="submit" class="btn">Add to Cart</button>
+        <div class="form-group" style="margin-bottom: 0;">
+            <label for="quantity">Quantity</label>
+            <input id="quantity" name="quantity" type="number" min="1" value="1" style="width: 90px;" required>
+        </div>
+
+        <button type="submit" class="btn btn-primary">Add to Cart</button>
     </form>
 </div>
 
-<div class="card">
-    <h2>Current Cart ({{ total_qty }} item{{ "" if total_qty == 1 else "s" }})</h2>
-    <table class="table">
+<div class="card" style="margin-bottom: 1.25rem;">
+    <h2>Current Cart ({{ total_qty }} items)</h2>
+    <p style="margin-bottom: 0.75rem;">
+        <strong>Customer:</strong> <span id="selected_customer_label">Walk-in Guest</span>
+    </p>
+
+    <table>
         <thead>
             <tr>
                 <th>Item</th>
@@ -35,56 +54,109 @@
             </tr>
         </thead>
         <tbody>
-            {% for row in cart_items %}
+        {% for entry in cart_items %}
             <tr>
-                <td>{{ row.name }}</td>
-                <td>₱{{ "%.2f"|format(row.price) }}</td>
+                <td>{{ entry.name }}</td>
+                <td>₱{{ "%.2f"|format(entry.price) }}</td>
                 <td>
-                    <form method="POST" action="{{ url_for('orders.cart_update') }}" style="display:inline;">
-                        <input type="hidden" name="item_id" value="{{ row.item_id }}">
-                        <input type="number" name="quantity" value="{{ row.qty }}" min="0" style="width: 70px;">
+                    <form method="POST" action="{{ url_for('orders.cart_update') }}" style="display: inline-flex; gap: 0.35rem; align-items: center;">
+                        <input type="hidden" name="item_id" value="{{ entry.item_id }}">
+                        <input type="number" name="quantity" min="1" value="{{ entry.qty }}" style="width: 70px;" required>
                         <button type="submit" class="btn">Update</button>
                     </form>
                 </td>
-                <td>₱{{ "%.2f"|format(row.subtotal) }}</td>
+                <td>₱{{ "%.2f"|format(entry.subtotal) }}</td>
                 <td>
-                    <form method="POST" action="{{ url_for('orders.cart_remove', item_id=row.item_id) }}" style="display:inline;">
+                    <form method="POST" action="{{ url_for('orders.cart_remove', item_id=entry.item_id) }}" style="display: inline;">
                         <button type="submit" class="btn">Remove</button>
                     </form>
                 </td>
             </tr>
-            {% else %}
+        {% else %}
             <tr>
                 <td colspan="5">Your cart is currently empty.</td>
             </tr>
-            {% endfor %}
+        {% endfor %}
         </tbody>
     </table>
 
-    <p style="margin-top: 12px;"><strong>Total Quantity:</strong> {{ total_qty }}</p>
-    <p><strong>Grand Total:</strong> ₱{{ "%.2f"|format(grand_total) }}</p>
+    <div style="margin-top: 1rem;">
+        <p style="margin: 0.25rem 0;"><strong>Total Quantity:</strong> {{ total_qty }}</p>
+        <p style="margin: 0.25rem 0;"><strong>Subtotal:</strong> ₱{{ "%.2f"|format(grand_total) }}</p>
+        {% if cart_items %}
+            <form method="POST" action="{{ url_for('orders.cart_clear') }}" style="margin-top: 0.5rem;" onsubmit="return confirm('Clear all items from the cart?');">
+                <button type="submit" class="btn">Clear Cart</button>
+            </form>
+        {% endif %}
+    </div>
 </div>
 
 <div class="card">
     <h2>Finalize Order</h2>
-    <form method="POST" action="{{ url_for('orders.new_order') }}">
-        <label>Customer</label>
-        <select name="customer_id">
-            <option value="">Walk-in Guest</option>
-            {% for c in customers %}
-            <option value="{{ c.customer_id }}">{{ c.full_name }}</option>
-            {% endfor %}
-        </select>
+    <form method="POST" action="{{ url_for('orders.new_order') }}" style="display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: flex-end;">
+        <div class="form-group" style="margin-bottom: 0;">
+            <label for="customer_id">Customer</label>
+            <select id="customer_id" name="customer_id">
+                <option value="">Walk-in Guest</option>
+                {% for cust in customers %}
+                    <option value="{{ cust['customer_id'] }}">{{ cust['full_name'] }}</option>
+                {% endfor %}
+            </select>
+        </div>
 
-        <label>Order Type</label>
-        <select name="order_type">
-            <option value="Dine-In">Dine-In</option>
-            <option value="Take-Out">Take-Out</option>
-            <option value="Delivery">Delivery</option>
-        </select>
+        <div class="form-group" style="margin-bottom: 0;">
+            <label for="order_type">Order Type</label>
+            <select id="order_type" name="order_type">
+                <option value="Dine-In">Dine-In</option>
+                <option value="Take-Out">Take-Out</option>
+                <option value="Delivery">Delivery</option>
+            </select>
+        </div>
 
-        <button type="submit" class="btn">Place Order</button>
+        <button type="submit" class="btn btn-primary">Place Order</button>
     </form>
 </div>
+
+<script>
+(function () {
+    const categorySelect = document.getElementById("category_filter");
+    const itemSelect = document.getElementById("item_id");
+    const customerSelect = document.getElementById("customer_id");
+    const customerLabel = document.getElementById("selected_customer_label");
+
+    if (categorySelect && itemSelect) {
+        const allOptions = Array.from(itemSelect.options);
+
+        function filterItems() {
+            const selectedCat = categorySelect.value;
+            let firstVisible = null;
+
+            allOptions.forEach((opt) => {
+                const optCat = opt.getAttribute("data-category-id") || "";
+                const show = !selectedCat || optCat === selectedCat;
+                opt.hidden = !show;
+                opt.disabled = !show;
+                if (show && !firstVisible) {
+                    firstVisible = opt;
+                }
+            });
+
+            if (itemSelect.selectedOptions.length > 0 && itemSelect.selectedOptions[0].disabled) {
+                itemSelect.value = firstVisible ? firstVisible.value : "";
+            }
+        }
+
+        categorySelect.addEventListener("change", filterItems);
+    }
+
+    if (customerSelect && customerLabel) {
+        function syncCustomerLabel() {
+            const chosen = customerSelect.options[customerSelect.selectedIndex];
+            customerLabel.textContent = chosen ? chosen.text : "Walk-in Guest";
+        }
+        customerSelect.addEventListener("change", syncCustomerLabel);
+        syncCustomerLabel();
+    }
+})();
+</script>
 {% endblock %}
-'@ | Set-Content -Path "views\orders\new.html" -Encoding UTF8

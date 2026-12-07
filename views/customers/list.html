@@ -15,15 +15,40 @@
             <label for="phone">Phone Number</label>
             <input id="phone" name="phone" type="text" placeholder="e.g. 0917-123-4567">
         </div>
+        {% if has_email %}
+        <div class="form-group">
+            <label for="email">Email</label>
+            <input id="email" name="email" type="email" placeholder="e.g. juan@email.com">
+        </div>
+        {% endif %}
         <button type="submit" class="btn btn-primary">+ Save Customer</button>
     </form>
 </div>
 
 <div class="card">
     <h2>Customer Directory</h2>
+    <form method="GET" action="{{ url_for('customers.list_customers') }}" style="margin-bottom: 1rem; display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+        <input
+            type="text"
+            name="q"
+            value="{{ q or '' }}"
+            placeholder="Search by name, phone, or email..."
+        >
+        <button type="submit" class="btn btn-primary">Search</button>
+        {% if q %}
+            <a href="{{ url_for('customers.list_customers') }}" class="btn">Reset</a>
+        {% endif %}
+    </form>
+
     <table>
         <thead>
-            <tr><th>ID</th><th>Full Name</th><th>Phone</th></tr>
+            <tr>
+                <th>ID</th>
+                <th>Full Name</th>
+                <th>Phone</th>
+                {% if has_email %}<th>Email</th>{% endif %}
+                <th>Actions</th>
+            </tr>
         </thead>
         <tbody>
         {% for c in customers %}
@@ -31,9 +56,18 @@
                 <td>{{ c['customer_id'] }}</td>
                 <td>{{ c['full_name'] }}</td>
                 <td>{{ c['phone'] or '-' }}</td>
+                {% if has_email %}<td>{{ c['email'] or '-' }}</td>{% endif %}
+                <td style="white-space: nowrap;">
+                    <a href="{{ url_for('customers.edit_customer', customer_id=c['customer_id']) }}" class="btn">Edit</a>
+                    <form method="POST" action="{{ url_for('customers.delete_customer', customer_id=c['customer_id']) }}" style="display:inline;" onsubmit="return confirm('Delete customer {{ c['full_name'] }}?');">
+                        <button type="submit" class="btn">Delete</button>
+                    </form>
+                </td>
             </tr>
         {% else %}
-            <tr><td colspan="3">No customers added yet.</td></tr>
+            <tr>
+                <td colspan="{{ 5 if has_email else 4 }}">No customers found.</td>
+            </tr>
         {% endfor %}
         </tbody>
     </table>

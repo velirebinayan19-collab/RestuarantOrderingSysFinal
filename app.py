@@ -130,6 +130,70 @@ def _parse_order_date(raw_val):
     return None
 
 
+def _format_report_date(created_str, fallback_date):
+    dt = _parse_order_date(created_str)
+    if dt:
+        return f"{dt.strftime('%b')}. {dt.day}"
+    fb_dt = _parse_order_date(fallback_date)
+    if fb_dt:
+        return f"{fb_dt.strftime('%b')}. {fb_dt.day}"
+    return created_str[:10] if len(created_str) >= 10 else fallback_date
+
+
+def _build_daily_sales_data(conn, selected_date):
+    try:
+        rows = conn.execute(
+            """
+            SELECT o.order_id, o.order_number, o.order_type, o.status, o.total_amount, o.created_at,
+                   COALESCE(c.full_name, 'Walk-in Guest') AS customer_name,
+                   COALESCE(p.payment_method, 'Cash') AS payment_method
+            FROM orders o
+            LEFT JOIN customers c ON o.customer_id = c.customer_id
+            LEFT JOIN payments p ON p.payment_id = (
+                SELECT MAX(p2.payment_id)
+                FROM payments p2
+                WHERE p2.order_id = o.order_id
+            )
+            WHERE o.status IN ('PAID', 'COMPLETED')
+            ORDER BY o.order_id DESC
+            """
+        ).fetchall()
+    except Exception:
+        rows = conn.execute(
+            """
+            SELECT o.order_id, o.order_number, o.order_type, o.status, o.total_amount, o.created_at,
+                   COALESCE(c.full_name, 'Walk-in Guest') AS customer_name,
+                   'Cash' AS payment_method
+            FROM orders o
+            LEFT JOIN customers c ON o.customer_id = c.customer_id
+            WHERE o.status IN ('PAID', 'COMPLETED')
+            ORDER BY o.order_id DESC
+            """
+        ).fetchall()
+
+    sales_rows = []
+    daily_total_revenue = 0.0
+    for r in rows:
+        created_str = str(r["created_at"] or "")
+        if selected_date and selected_date not in created_str:
+            continue
+        total_val = round(float(r["total_amount"] or 0.0), 2)
+        daily_total_revenue = round(daily_total_revenue + total_val, 2)
+        raw_ord_num = str(r["order_number"] or "").strip()
+        order_label = raw_ord_num if raw_ord_num else str(r["order_id"])
+        sales_rows.append({
+            "order_id": r["order_id"],
+            "order": order_label,
+            "order_number": r["order_number"],
+            "customer": r["customer_name"],
+            "total": total_val,
+            "payment": r["payment_method"] or "Cash",
+            "date": _format_report_date(created_str, selected_date),
+            "iso_date": created_str[:10] if len(created_str) >= 10 else selected_date,
+        })
+    return sales_rows, daily_total_revenue
+
+
 def _resolve_db_path():
     db_path = app.config.get("DATABASE_PATH", "restaurant.db")
     if os.path.exists(db_path):
@@ -138,6 +202,11 @@ def _resolve_db_path():
         if os.path.exists(candidate):
             return candidate
     return db_path
+
+
+def _customers_has_email(conn):
+    cols = [row["name"] for row in conn.execute("PRAGMA table_info(customers)").fetchall()]
+    return "email" in cols
 
 
 @app.route("/", methods=["GET", "POST"])
@@ -169,12 +238,48 @@ def logout():
 @app.route("/dashboard")
 @require_role("dashboard")
 def dashboard_index():
+    now = datetime.now()
+    today_str = now.strftime("%Y-%m-%d")
+
     conn = get_connection()
-    todays_orders = conn.execute("SELECT COUNT(*) FROM orders").fetchone()[0]
-    todays_sales = conn.execute("SELECT COALESCE(SUM(total_amount), 0.0) FROM orders WHERE status = 'PAID'").fetchone()[0]
-    pending_orders = conn.execute("SELECT COUNT(*) FROM orders WHERE status = 'PENDING'").fetchone()[0]
-    preparing_orders = conn.execute("SELECT COUNT(*) FROM orders WHERE status = 'PREPARING'").fetchone()[0]
-    completed_orders = conn.execute("SELECT COUNT(*) FROM orders WHERE status = 'PAID'").fetchone()[0]
+    all_orders = conn.execute(
+        "SELECT order_id, status, total_amount, created_at FROM orders"
+    ).fetchall()
+
+    todays_orders = 0
+    todays_sales = 0.0
+    pending_orders = 0
+    preparing_orders = 0
+    completed_orders = 0
+    status_counts = {}
+    daily_sales_map = {}
+
+    for o in all_orders:
+        status = str(o["status"] or "PENDING").upper().strip()
+        amt = round(float(o["total_amount"] or 0.0), 2)
+        created_str = str(o["created_at"] or "")
+        day_key = created_str[:10] if len(created_str) >= 10 else today_str
+
+        status_counts[status] = status_counts.get(status, 0) + 1
+
+        if status == "PENDING":
+            pending_orders += 1
+        elif status == "PREPARING":
+            preparing_orders += 1
+        elif status in ("PAID", "COMPLETED"):
+            completed_orders += 1
+
+        if today_str and today_str in created_str:
+            todays_orders += 1
+            if status in ("PAID", "COMPLETED"):
+                todays_sales = round(todays_sales + amt, 2)
+
+        if status in ("PAID", "COMPLETED") and day_key:
+            daily_sales_map[day_key] = round(daily_sales_map.get(day_key, 0.0) + amt, 2)
+
+    sorted_days = sorted(daily_sales_map.keys())[-7:]
+    daily_chart_labels = sorted_days
+    daily_chart_values = [daily_sales_map[d] for d in sorted_days]
 
     try:
         top_items = conn.execute(
@@ -185,7 +290,7 @@ def dashboard_index():
             FROM order_items oi
             JOIN menu_items m ON oi.item_id = m.item_id
             JOIN orders o ON oi.order_id = o.order_id
-            WHERE o.status = 'PAID'
+            WHERE o.status IN ('PAID', 'COMPLETED')
             GROUP BY m.item_id, m.item_name
             ORDER BY sales DESC, quantity_sold DESC
             LIMIT 5
@@ -203,7 +308,7 @@ def dashboard_index():
             JOIN menu_items m ON oi.item_id = m.item_id
             LEFT JOIN categories c ON m.category_id = c.category_id
             JOIN orders o ON oi.order_id = o.order_id
-            WHERE o.status = 'PAID'
+            WHERE o.status IN ('PAID', 'COMPLETED')
             GROUP BY c.category_id, c.category_name
             ORDER BY sales DESC
             """
@@ -237,6 +342,9 @@ def dashboard_index():
     ).fetchall()
     conn.close()
 
+    status_labels = list(status_counts.keys()) if status_counts else ["PENDING", "PREPARING", "PAID", "COMPLETED"]
+    status_values = [status_counts.get(k, 0) for k in status_labels]
+
     return render_template(
         "dashboard.html",
         todays_orders=todays_orders,
@@ -248,16 +356,22 @@ def dashboard_index():
         category_sales=category_sales,
         payment_methods=payment_methods,
         recent_orders=recent_orders,
+        daily_chart_labels=daily_chart_labels,
+        daily_chart_values=daily_chart_values,
+        status_labels=status_labels,
+        status_values=status_values,
     )
-
 
 @app.route("/customers/list_customers", methods=["GET", "POST"])
 @require_role("customers")
 def list_customers():
     conn = get_connection()
+    has_email = _customers_has_email(conn)
+
     if request.method == "POST":
         full_name = request.form.get("full_name", "").strip()
         phone = request.form.get("phone", "").strip()
+        email = request.form.get("email", "").strip()
         if full_name:
             dup = conn.execute(
                 "SELECT customer_id FROM customers WHERE LOWER(full_name) = LOWER(?) AND (? = '' OR phone = ?)",
@@ -266,17 +380,113 @@ def list_customers():
             if dup:
                 flash(f"Customer '{full_name}' already exists.", "error")
             else:
-                conn.execute(
-                    "INSERT INTO customers (full_name, phone) VALUES (?, ?)",
-                    (full_name, phone),
-                )
+                if has_email:
+                    conn.execute(
+                        "INSERT INTO customers (full_name, phone, email) VALUES (?, ?, ?)",
+                        (full_name, phone, email),
+                    )
+                else:
+                    conn.execute(
+                        "INSERT INTO customers (full_name, phone) VALUES (?, ?)",
+                        (full_name, phone),
+                    )
                 conn.commit()
                 flash(f"Added customer: {full_name}", "info")
         else:
             flash("Customer name is required.", "error")
-    customers = conn.execute("SELECT * FROM customers ORDER BY customer_id DESC").fetchall()
+        conn.close()
+        return redirect(url_for("customers.list_customers"))
+
+    q = request.args.get("q", "").strip()
+    params = []
+    if has_email:
+        sql = "SELECT customer_id, full_name, phone, email FROM customers WHERE 1=1"
+        if q:
+            sql += " AND (LOWER(full_name) LIKE LOWER(?) OR LOWER(phone) LIKE LOWER(?) OR LOWER(COALESCE(email, '')) LIKE LOWER(?))"
+            like_q = f"%{q}%"
+            params.extend([like_q, like_q, like_q])
+    else:
+        sql = "SELECT customer_id, full_name, phone FROM customers WHERE 1=1"
+        if q:
+            sql += " AND (LOWER(full_name) LIKE LOWER(?) OR LOWER(phone) LIKE LOWER(?))"
+            like_q = f"%{q}%"
+            params.extend([like_q, like_q])
+
+    sql += " ORDER BY customer_id DESC"
+    customers = conn.execute(sql, params).fetchall()
     conn.close()
-    return render_template("customers/list.html", customers=customers)
+    return render_template("customers/list.html", customers=customers, q=q, has_email=has_email)
+
+
+@app.route("/customers/<int:customer_id>/edit", methods=["GET", "POST"])
+@require_role("customers")
+def edit_customer(customer_id):
+    conn = get_connection()
+    has_email = _customers_has_email(conn)
+    if has_email:
+        customer = conn.execute(
+            "SELECT customer_id, full_name, phone, email FROM customers WHERE customer_id = ?",
+            (customer_id,),
+        ).fetchone()
+    else:
+        customer = conn.execute(
+            "SELECT customer_id, full_name, phone FROM customers WHERE customer_id = ?",
+            (customer_id,),
+        ).fetchone()
+
+    if not customer:
+        conn.close()
+        flash("Customer not found.", "error")
+        return redirect(url_for("customers.list_customers"))
+
+    if request.method == "POST":
+        full_name = request.form.get("full_name", "").strip()
+        phone = request.form.get("phone", "").strip()
+        email = request.form.get("email", "").strip()
+        if not full_name:
+            conn.close()
+            flash("Customer name is required.", "error")
+            return render_template("customers/edit.html", customer=customer, has_email=has_email)
+
+        if has_email:
+            conn.execute(
+                "UPDATE customers SET full_name = ?, phone = ?, email = ? WHERE customer_id = ?",
+                (full_name, phone, email, customer_id),
+            )
+        else:
+            conn.execute(
+                "UPDATE customers SET full_name = ?, phone = ? WHERE customer_id = ?",
+                (full_name, phone, customer_id),
+            )
+        conn.commit()
+        conn.close()
+        flash(f"Updated customer: {full_name}", "info")
+        return redirect(url_for("customers.list_customers"))
+
+    conn.close()
+    return render_template("customers/edit.html", customer=customer, has_email=has_email)
+
+
+@app.route("/customers/<int:customer_id>/delete", methods=["POST"])
+@require_role("customers")
+def delete_customer(customer_id):
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT full_name FROM customers WHERE customer_id = ?",
+        (customer_id,),
+    ).fetchone()
+    if row:
+        try:
+            conn.execute("DELETE FROM customers WHERE customer_id = ?", (customer_id,))
+            conn.commit()
+            flash(f"Deleted customer: {row['full_name']}", "info")
+        except Exception:
+            conn.rollback()
+            flash(f"Cannot delete '{row['full_name']}' because they have linked orders.", "error")
+    else:
+        flash("Customer not found.", "error")
+    conn.close()
+    return redirect(url_for("customers.list_customers"))
 
 
 @app.route("/menu/categories")
@@ -338,17 +548,39 @@ def manage_items():
             flash(f"Added menu item: {item_name} (₱{price:.2f})", "info")
         else:
             flash("Please provide a valid item name, category, and non-negative price.", "error")
+        conn.close()
+        return redirect(url_for("menu.manage_items"))
+
+    q = request.args.get("q", "").strip()
+    availability = request.args.get("availability", "").strip()
+
     categories = conn.execute("SELECT * FROM categories ORDER BY category_name").fetchall()
-    items = conn.execute(
-        """
+    query = """
         SELECT m.item_id, m.item_name, m.price, m.is_available, c.category_name
         FROM menu_items m
         JOIN categories c ON m.category_id = c.category_id
-        ORDER BY m.item_id DESC
-        """
-    ).fetchall()
+        WHERE 1=1
+    """
+    params = []
+    if q:
+        query += " AND (LOWER(m.item_name) LIKE LOWER(?) OR LOWER(c.category_name) LIKE LOWER(?))"
+        like_q = f"%{q}%"
+        params.extend([like_q, like_q])
+    if availability == "available":
+        query += " AND m.is_available = 1"
+    elif availability == "unavailable":
+        query += " AND m.is_available = 0"
+    query += " ORDER BY m.item_id DESC"
+
+    items = conn.execute(query, params).fetchall()
     conn.close()
-    return render_template("menu/items.html", categories=categories, items=items)
+    return render_template(
+        "menu/items.html",
+        categories=categories,
+        items=items,
+        q=q,
+        availability=availability,
+    )
 
 
 @app.route("/orders/cart/add", methods=["POST"])
@@ -397,6 +629,99 @@ def cart_add():
     return redirect(url_for("orders.new_order"))
 
 
+@app.route("/menu/items/<int:item_id>/toggle", methods=["POST"])
+@require_role("menu")
+def toggle_menu_item_availability(item_id):
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT item_id, item_name, is_available FROM menu_items WHERE item_id = ?",
+        (item_id,),
+    ).fetchone()
+    if row:
+        new_status = 0 if row["is_available"] else 1
+        conn.execute(
+            "UPDATE menu_items SET is_available = ? WHERE item_id = ?",
+            (new_status, item_id),
+        )
+        conn.commit()
+        status_text = "Available" if new_status else "Unavailable"
+        flash(f"Marked '{row['item_name']}' as {status_text}.", "info")
+    else:
+        flash("Menu item not found.", "error")
+    conn.close()
+    return redirect(request.referrer or url_for("menu.display"))
+
+
+@app.route("/menu/items/<int:item_id>/edit", methods=["GET", "POST"])
+@require_role("menu")
+def edit_menu_item(item_id):
+    conn = get_connection()
+    item = conn.execute(
+        "SELECT item_id, category_id, item_name, price, is_available FROM menu_items WHERE item_id = ?",
+        (item_id,),
+    ).fetchone()
+    categories = conn.execute("SELECT * FROM categories ORDER BY category_name").fetchall()
+
+    if not item:
+        conn.close()
+        flash("Menu item not found.", "error")
+        return redirect(url_for("menu.display"))
+
+    if request.method == "POST":
+        item_name = request.form.get("item_name", "").strip()
+        category_id_raw = request.form.get("category_id", "").strip()
+        price_raw = request.form.get("price", "").strip()
+        is_available = 1 if request.form.get("is_available") == "1" else 0
+
+        try:
+            category_id = int(category_id_raw)
+            price = float(price_raw)
+            if not item_name or price < 0:
+                raise ValueError("Invalid menu item fields")
+        except (TypeError, ValueError):
+            conn.close()
+            flash("Please enter a valid item name, category, and non-negative price.", "error")
+            return render_template("menu/edit.html", item=item, categories=categories)
+
+        conn.execute(
+            """
+            UPDATE menu_items
+            SET category_id = ?, item_name = ?, price = ?, is_available = ?
+            WHERE item_id = ?
+            """,
+            (category_id, item_name, price, is_available, item_id),
+        )
+        conn.commit()
+        conn.close()
+        flash(f"Updated '{item_name}' (₱{price:.2f}).", "info")
+        return redirect(url_for("menu.display"))
+
+    conn.close()
+    return render_template("menu/edit.html", item=item, categories=categories)
+
+
+@app.route("/menu/items/<int:item_id>/delete", methods=["POST"])
+@require_role("menu")
+def delete_menu_item(item_id):
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT item_name FROM menu_items WHERE item_id = ?",
+        (item_id,),
+    ).fetchone()
+    if row:
+        try:
+            conn.execute("DELETE FROM menu_items WHERE item_id = ?", (item_id,))
+            conn.commit()
+            flash(f"Deleted menu item '{row['item_name']}'.", "info")
+        except Exception:
+            conn.rollback()
+            flash(f"Cannot delete '{row['item_name']}' because it is linked to existing orders. Mark it Unavailable instead.", "error")
+    else:
+        flash("Menu item not found.", "error")
+    conn.close()
+    return redirect(request.referrer or url_for("menu.display"))
+
+
 @app.route("/orders/cart/update", methods=["POST"])
 @require_role("orders")
 def cart_update():
@@ -426,6 +751,15 @@ def cart_remove(item_id):
         session["cart"] = cart
         session.modified = True
         flash(f"Removed {removed_name} from cart.", "info")
+    return redirect(url_for("orders.new_order"))
+
+
+@app.route("/orders/cart/clear", methods=["POST"])
+@require_role("orders")
+def cart_clear():
+    session["cart"] = {}
+    session.modified = True
+    flash("Cleared all items from cart.", "info")
     return redirect(url_for("orders.new_order"))
 
 
@@ -533,11 +867,22 @@ def new_order():
         flash(f"Created order {order_number} ({final_qty} items, ₱{final_total:.2f})!", "info")
         return redirect(url_for("orders.list_orders"))
     customers = conn.execute("SELECT * FROM customers ORDER BY full_name").fetchall()
-    items = conn.execute("SELECT * FROM menu_items WHERE is_available = 1 ORDER BY item_name").fetchall()
+    categories = conn.execute("SELECT category_id, category_name FROM categories ORDER BY category_name").fetchall()
+    items = conn.execute(
+        """
+        SELECT m.item_id, m.category_id, m.item_name, m.price, m.is_available,
+               COALESCE(c.category_name, 'Uncategorized') AS category_name
+        FROM menu_items m
+        LEFT JOIN categories c ON m.category_id = c.category_id
+        WHERE m.is_available = 1
+        ORDER BY c.category_name, m.item_name
+        """
+    ).fetchall()
     conn.close()
     return render_template(
         "orders/new.html",
         customers=customers,
+        categories=categories,
         items=items,
         cart_items=cart_items,
         total_qty=total_qty,
@@ -885,6 +1230,10 @@ def billing_receipt_history():
 @app.route("/reports/index")
 @require_role("reports")
 def reports_index():
+    selected_date = request.args.get("date", "").strip()
+    if not selected_date:
+        selected_date = datetime.now().strftime("%Y-%m-%d")
+
     conn = get_connection()
     total_orders = conn.execute("SELECT COUNT(*) FROM orders").fetchone()[0]
     paid_orders = conn.execute("SELECT COUNT(*) FROM orders WHERE status = 'PAID'").fetchone()[0]
@@ -910,7 +1259,10 @@ def reports_index():
         ORDER BY count DESC
         """
     ).fetchall()
+
+    sales_rows, daily_total_revenue = _build_daily_sales_data(conn, selected_date)
     conn.close()
+
     return render_template(
         "reports/index.html",
         total_orders=total_orders,
@@ -919,6 +1271,9 @@ def reports_index():
         pending_revenue=pending_revenue,
         orders_by_type=orders_by_type,
         orders_by_status=orders_by_status,
+        selected_date=selected_date,
+        sales_rows=sales_rows,
+        daily_total_revenue=daily_total_revenue,
     )
 
 
@@ -929,56 +1284,8 @@ def reports_daily_sales():
     if not selected_date:
         selected_date = datetime.now().strftime("%Y-%m-%d")
     conn = get_connection()
-    try:
-        rows = conn.execute(
-            """
-            SELECT o.order_id, o.order_number, o.order_type, o.status, o.total_amount, o.created_at,
-                   COALESCE(c.full_name, 'Walk-in Guest') AS customer_name,
-                   COALESCE(p.payment_method, 'Cash') AS payment_method
-            FROM orders o
-            LEFT JOIN customers c ON o.customer_id = c.customer_id
-            LEFT JOIN payments p ON p.payment_id = (
-                SELECT MAX(p2.payment_id)
-                FROM payments p2
-                WHERE p2.order_id = o.order_id
-            )
-            WHERE o.status = 'PAID'
-            ORDER BY o.order_id DESC
-            """
-        ).fetchall()
-    except Exception:
-        rows = conn.execute(
-            """
-            SELECT o.order_id, o.order_number, o.order_type, o.status, o.total_amount, o.created_at,
-                   COALESCE(c.full_name, 'Walk-in Guest') AS customer_name,
-                   'Cash' AS payment_method
-            FROM orders o
-            LEFT JOIN customers c ON o.customer_id = c.customer_id
-            WHERE o.status = 'PAID'
-            ORDER BY o.order_id DESC
-            """
-        ).fetchall()
+    sales_rows, daily_total_revenue = _build_daily_sales_data(conn, selected_date)
     conn.close()
-    sales_rows = []
-    daily_total_revenue = 0.0
-    for r in rows:
-        created_str = str(r["created_at"] or "")
-        if selected_date and selected_date not in created_str:
-            continue
-        total_val = round(float(r["total_amount"] or 0.0), 2)
-        daily_total_revenue = round(daily_total_revenue + total_val, 2)
-        order_label = str(r["order_number"] or "").replace("ORD-", "")
-        if not order_label:
-            order_label = str(r["order_id"])
-        sales_rows.append({
-            "order_id": r["order_id"],
-            "order": order_label,
-            "order_number": r["order_number"],
-            "customer": r["customer_name"],
-            "total": total_val,
-            "payment": r["payment_method"] or "Cash",
-            "date": created_str[:10] if len(created_str) >= 10 else selected_date,
-        })
     return render_template(
         "reports/daily_sales.html",
         selected_date=selected_date,
@@ -1191,12 +1498,18 @@ app.add_url_rule("/login", endpoint="auth.login", view_func=login, methods=["GET
 app.add_url_rule("/logout", endpoint="auth.logout", view_func=logout)
 app.add_url_rule("/dashboard", endpoint="dashboard.index", view_func=dashboard_index)
 app.add_url_rule("/customers/list_customers", endpoint="customers.list_customers", view_func=list_customers, methods=["GET", "POST"])
+app.add_url_rule("/customers/<int:customer_id>/edit", endpoint="customers.edit_customer", view_func=edit_customer, methods=["GET", "POST"])
+app.add_url_rule("/customers/<int:customer_id>/delete", endpoint="customers.delete_customer", view_func=delete_customer, methods=["POST"])
 app.add_url_rule("/menu/categories", endpoint="menu.categories", view_func=menu_categories)
 app.add_url_rule("/menu/display", endpoint="menu.display", view_func=menu_display)
 app.add_url_rule("/menu/manage_items", endpoint="menu.manage_items", view_func=manage_items, methods=["GET", "POST"])
+app.add_url_rule("/menu/items/<int:item_id>/toggle", endpoint="menu.toggle_item", view_func=toggle_menu_item_availability, methods=["POST"])
+app.add_url_rule("/menu/items/<int:item_id>/edit", endpoint="menu.edit_item", view_func=edit_menu_item, methods=["GET", "POST"])
+app.add_url_rule("/menu/items/<int:item_id>/delete", endpoint="menu.delete_item", view_func=delete_menu_item, methods=["POST"])
 app.add_url_rule("/orders/cart/add", endpoint="orders.cart_add", view_func=cart_add, methods=["POST"])
 app.add_url_rule("/orders/cart/update", endpoint="orders.cart_update", view_func=cart_update, methods=["POST"])
 app.add_url_rule("/orders/cart/remove/<item_id>", endpoint="orders.cart_remove", view_func=cart_remove, methods=["POST"])
+app.add_url_rule("/orders/cart/clear", endpoint="orders.cart_clear", view_func=cart_clear, methods=["POST"])
 app.add_url_rule("/orders/new_order", endpoint="orders.new_order", view_func=new_order, methods=["GET", "POST"])
 app.add_url_rule("/orders/list_orders", endpoint="orders.list_orders", view_func=list_orders)
 app.add_url_rule("/orders/<int:order_id>", endpoint="orders.detail", view_func=order_detail, methods=["GET", "POST"])

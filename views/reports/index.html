@@ -1,9 +1,139 @@
-@'
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block content %}
 <div class="page-header">
     <h1>{{ restaurant_name or "Velire Restaurant" }} — Sales Report</h1>
 </div>
+
+<div class="card">
+    <h2>Daily Sales Report</h2>
+    <form method="GET" action="{{ url_for('reports.index') }}" style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 16px;">
+        <label for="report_date"><strong>Select Date:</strong></label>
+        <input type="date" id="report_date" name="date" value="{{ selected_date }}">
+        <button type="submit" class="btn btn-primary">Generate Report</button>
+    </form>
+
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Order</th>
+                <th>Customer</th>
+                <th>Total</th>
+                <th>Payment</th>
+                <th>Date</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in sales_rows %}
+            <tr>
+                <td>{{ row.order }}</td>
+                <td>{{ row.customer }}</td>
+                <td>₱{{ "%.2f"|format(row.total) }}</td>
+                <td>{{ row.payment }}</td>
+                <td>{{ row.date }}</td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="5">No sales recorded for {{ selected_date }}.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+        <tfoot>
+            <tr>
+                <td colspan="2"><strong>Total Revenue</strong></td>
+                <td><strong>₱{{ "%.2f"|format(daily_total_revenue or 0) }}</strong></td>
+                <td colspan="2"></td>
+            </tr>
+        </tfoot>
+    </table>
+</div>
+
+<div class="card">
+    <h2>Period Sales &amp; Order Metrics</h2>
+    <p><strong>Daily Sales:</strong> ₱{{ "%.2f"|format(daily_sales or 0) }} ({{ daily_orders or 0 }} orders)</p>
+    <p><strong>Weekly Sales:</strong> ₱{{ "%.2f"|format(weekly_sales or 0) }} ({{ weekly_orders or 0 }} orders)</p>
+    <p><strong>Monthly Sales:</strong> ₱{{ "%.2f"|format(monthly_sales or 0) }} ({{ monthly_orders or 0 }} orders)</p>
+    <p><strong>Number of Orders (Total / Settled):</strong> {{ total_orders }} / {{ paid_orders }}</p>
+    <p><strong>Average Order Value:</strong> ₱{{ "%.2f"|format(avg_order_value or 0) }}</p>
+</div>
+
+<div class="card">
+    <h2>Top-Selling Menu Items</h2>
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Menu Item</th>
+                <th>Quantity Sold</th>
+                <th>Sales</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in menu_item_sales %}
+            <tr>
+                <td>{{ row.menu_item }}</td>
+                <td>{{ row.quantity_sold }}</td>
+                <td>₱{{ "%.2f"|format(row.sales) }}</td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="3">No menu item sales recorded yet.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<div class="card">
+    <h2>Sales by Category</h2>
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Category</th>
+                <th>Quantity Sold</th>
+                <th>Sales</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in category_sales %}
+            <tr>
+                <td>{{ row.category_name }}</td>
+                <td>{{ row.quantity_sold }}</td>
+                <td>₱{{ "%.2f"|format(row.sales) }}</td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="3">No category sales recorded yet.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<div class="card">
+    <h2>Sales by Payment Method</h2>
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Payment Method</th>
+                <th>Orders</th>
+                <th>Sales</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in payment_summary %}
+            <tr>
+                <td>{{ row.payment_method }}</td>
+                <td>{{ row.orders }}</td>
+                <td>₱{{ "%.2f"|format(row.sales) }}</td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="3">No payment method data recorded yet.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
 <div class="card">
     <h2>Sales Summary</h2>
     <p><strong>Total Orders:</strong> {{ total_orders }}</p>
@@ -11,6 +141,7 @@
     <p><strong>Collected Revenue:</strong> ₱{{ "%.2f"|format(total_revenue) }}</p>
     <p><strong>Unpaid / Pending Amount:</strong> ₱{{ "%.2f"|format(pending_revenue) }}</p>
 </div>
+
 <div class="card">
     <h2>Sales by Order Type</h2>
     <table class="table">
@@ -36,6 +167,7 @@
         </tbody>
     </table>
 </div>
+
 <div class="card">
     <h2>Orders by Status</h2>
     <table class="table">
@@ -62,4 +194,3 @@
     </table>
 </div>
 {% endblock %}
-'@ | Set-Content -Path "views\reports\index.html" -Encoding UTF8
