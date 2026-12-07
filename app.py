@@ -10,7 +10,6 @@ app = Flask(__name__, template_folder="views", static_folder="static")
 app.config.from_object(Config)
 
 
-
 # Restaurant Pricing & Tax Policy Defaults
 PRICING_POLICY = {
     "default_discount_type": "none",  # "none", "percent", or "fixed"
@@ -164,7 +163,16 @@ def seed_sample_categories():
     conn = get_connection()
     cur = conn.cursor()
     for cat in ["Appetizers", "Main Dishes", "Drinks", "Desserts"]:
-        cur.execute("INSERT OR IGNORE INTO categories (category_name) VALUES (?)", (cat,))
+        try:
+            cur.execute("INSERT OR IGNORE INTO categories (category_name) VALUES (?)", (cat,))
+        except Exception:
+            try:
+                cur.execute(
+                    "INSERT INTO categories (category_name) VALUES (?) ON CONFLICT DO NOTHING",
+                    (cat,),
+                )
+            except Exception:
+                pass
     conn.commit()
     conn.close()
 
@@ -261,8 +269,11 @@ def _resolve_db_path():
 
 
 def _customers_has_email(conn):
-    cols = [row["name"] for row in conn.execute("PRAGMA table_info(customers)").fetchall()]
-    return "email" in cols
+    try:
+        cols = [row["name"] for row in conn.execute("PRAGMA table_info(customers)").fetchall()]
+        return "email" in cols
+    except Exception:
+        return True
 
 
 @app.route("/", methods=["GET", "POST"])
@@ -338,7 +349,7 @@ def dashboard_index():
     daily_chart_values = [daily_sales_map[d] for d in sorted_days]
 
     try:
-        top_items = conn.execute(
+        top_items_raw = conn.execute(
             """
             SELECT m.item_name,
                    COALESCE(SUM(oi.quantity), 0) AS quantity_sold,
@@ -353,10 +364,19 @@ def dashboard_index():
             """
         ).fetchall()
     except Exception:
-        top_items = []
+        top_items_raw = []
+
+    top_items = [
+        {
+            "item_name": r["item_name"],
+            "quantity_sold": int(r["quantity_sold"] or 0),
+            "sales": round(float(r["sales"] or 0.0), 2),
+        }
+        for r in (top_items_raw or [])
+    ]
 
     try:
-        category_sales = conn.execute(
+        category_sales_raw = conn.execute(
             """
             SELECT COALESCE(c.category_name, 'Uncategorized') AS category_name,
                    COALESCE(SUM(oi.subtotal), 0.0) AS sales
@@ -370,10 +390,18 @@ def dashboard_index():
             """
         ).fetchall()
     except Exception:
-        category_sales = []
+        category_sales_raw = []
+
+    category_sales = [
+        {
+            "category_name": r["category_name"],
+            "sales": round(float(r["sales"] or 0.0), 2),
+        }
+        for r in (category_sales_raw or [])
+    ]
 
     try:
-        payment_methods = conn.execute(
+        payment_methods_raw = conn.execute(
             """
             SELECT COALESCE(payment_method, 'Cash') AS payment_method,
                    COUNT(*) AS orders_count,
@@ -384,7 +412,16 @@ def dashboard_index():
             """
         ).fetchall()
     except Exception:
-        payment_methods = []
+        payment_methods_raw = []
+
+    payment_methods = [
+        {
+            "payment_method": r["payment_method"],
+            "orders_count": int(r["orders_count"] or 0),
+            "total_paid": round(float(r["total_paid"] or 0.0), 2),
+        }
+        for r in (payment_methods_raw or [])
+    ]
 
     recent_orders = conn.execute(
         """
@@ -417,6 +454,7 @@ def dashboard_index():
         status_labels=status_labels,
         status_values=status_values,
     )
+
 
 @app.route("/customers/list_customers", methods=["GET", "POST"])
 @require_role("customers")
